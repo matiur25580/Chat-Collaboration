@@ -1,8 +1,8 @@
 # Real-Time Chat Application
 
-A full-stack React and Socket.IO chat prototype with MongoDB message persistence, JWT-authenticated HTTP and realtime connections, and Cloudinary image uploads.
+A full-stack React and Socket.IO direct-messaging application with MongoDB persistence, JWT-authenticated HTTP and realtime connections, membership-scoped conversations, and Cloudinary image uploads.
 
-> **Project status:** This is an evolving portfolio project, not a production messaging service. Direct conversations are scoped to their two member accounts, and HTTP / Socket.IO operations verify membership before exposing messages or events. Database-backed HTTP and realtime integration tests, deployment hardening and an independent security review are still required. Do not use real personal, confidential or sensitive message data.
+> **Project status:** This is an evolving portfolio project, not a production messaging service. Direct conversations are scoped to their two member accounts, and HTTP / Socket.IO operations verify membership before exposing messages or events. Automated database-backed HTTP and realtime authorization tests run in CI; deployment hardening, broader operational testing and an independent security review are still required. Do not use real personal, confidential or sensitive message data.
 
 ## Product overview
 
@@ -71,7 +71,7 @@ The active server entry point is `server/index.js`. It connects to MongoDB befor
 | HTTP client | Axios |
 | Realtime | Socket.IO 4 and Socket.IO Client |
 | Backend | Node.js 20+, Express 5 |
-| Database | MongoDB, Mongoose 8 |
+| Database | MongoDB, Mongoose 9 |
 | Authentication | JWT (HS256), bcryptjs |
 | Media storage | Multer, Cloudinary |
 | Tests | Node.js built-in test runner |
@@ -209,7 +209,7 @@ Room membership is checked against MongoDB before a socket can join, send, type 
 - **Direct messaging only:** the current model supports one-to-one conversations, not multi-member group channels, workspace roles or invitation workflows.
 - **No participant removal workflow:** membership changes and account-deletion lifecycle handling still need to be designed and tested.
 - **Limited rate limiting:** selected realtime event limits are per socket and in memory. There is no shared distributed limiter or comprehensive HTTP abuse protection.
-- **No automated integration suite:** current tests cover the socket event limiter, not database-backed HTTP routes, JWT lifecycle, upload integration or realtime authorization.
+- **Integration-test scope:** automated tests exercise authenticated HTTP and Socket.IO flows against a temporary MongoDB database, including outsider access denial and server-derived sender identity. Cloudinary upload-provider behavior, full browser workflows, token revocation/expiry edge cases and production deployment behavior still need dedicated coverage.
 - **No deployment blueprint:** production hosting, TLS, secrets management, monitoring, backups and operational runbooks still need to be configured and verified.
 - **No pagination/search:** message history is bounded to the latest 100 records but does not yet expose cursor pagination or search.
 
