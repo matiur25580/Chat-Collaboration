@@ -55,6 +55,9 @@ jobs:
         run: npm ci
       - name: Validate backend entry point
         run: node --check server/index.js
+      - name: Verify standalone server installation
+        run: npm ci
+        working-directory: server
       - name: Install Socket.IO test client
         run: npm install --no-save --package-lock=false socket.io-client@4.8.3
       - name: Run backend unit and security integration tests
