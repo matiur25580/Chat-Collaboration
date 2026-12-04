@@ -24,8 +24,7 @@
     "socket.io": "^4.8.4",
     "cloudinary": "^2.11.0",
     "dotenv": "^18.0.10",
-    "multer": "^2.5.0",
-    "multer-storage-cloudinary": "^4.0.0"
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
