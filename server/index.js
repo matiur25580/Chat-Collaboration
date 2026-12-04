@@ -6,7 +6,6 @@ const http = require("http");
 const { Server } = require("socket.io");
 const multer = require("multer");
 const cloudinary = require("cloudinary").v2;
-const { CloudinaryStorage } = require("multer-storage-cloudinary");
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
@@ -49,15 +48,8 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-const storage = new CloudinaryStorage({
-  cloudinary,
-  params: {
-    folder: "chat_app_images",
-    allowed_formats: ["jpg", "jpeg", "png", "webp"],
-  },
-});
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, callback) => {
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -87,7 +79,16 @@ app.post("/upload", authenticate, async (req, res, next) => {
     return upload.single("image")(req, res, (error) => {
       if (error) return next(error);
       if (!req.file) return res.status(400).json({ error: "An image file is required." });
-      return res.status(201).json({ imageUrl: req.file.path });
+
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { folder: "chat_app_images", resource_type: "image" },
+        (uploadError, result) => {
+          if (uploadError) return next(uploadError);
+          if (!result?.secure_url) return next(new Error("Cloudinary did not return a secure image URL."));
+          return res.status(201).json({ imageUrl: result.secure_url });
+        }
+      );
+      uploadStream.end(req.file.buffer);
     });
   } catch (error) {
     return next(error);
