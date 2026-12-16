@@ -39,7 +39,6 @@ const io = new Server(server, {
   cors: { origin: allowedOrigins.length ? allowedOrigins : false },
 });
 
-app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 app.use((req, res, next) => {
   const requestId = randomUUID();
   const startedAt = process.hrtime.bigint();
@@ -57,6 +56,7 @@ app.use((req, res, next) => {
   });
   next();
 });
+app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 app.use(express.json({ limit: "16kb" }));
 app.get("/health/live", (_req, res) => {
   res.status(200).json({ status: "ok", service: "chat-collaboration-api" });
@@ -308,11 +308,13 @@ function shutdown(signal) {
 }
 process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));
-mongoose.connect(MONGO_URL)
-  .then(() => server.listen(PORT, () => {
-    console.log(JSON.stringify({ level: "info", event: "api_listening", port: PORT }));
-  }))
-  .catch((error) => {
-    console.error("Database connection failed:", error.message);
-    process.exit(1);
-  });
+server.listen(PORT, () => {
+  console.log(JSON.stringify({ level: "info", event: "api_listening", port: PORT }));
+  // Keep liveness available while MongoDB is connecting; readiness stays 503 until connected.
+  mongoose.connect(MONGO_URL)
+    .then(() => console.log(JSON.stringify({ level: "info", event: "mongodb_connected" })))
+    .catch((error) => {
+      console.error("Database connection failed:", error.message);
+      process.exit(1);
+    });
+});
