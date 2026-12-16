@@ -215,15 +215,27 @@ Room membership is checked against MongoDB before a socket can join, send, type 
 
 This project is a learning and portfolio demonstration. Do not deploy it for real users or sensitive conversations until conversation-level authorization, integration tests, operational controls and an independent security review are complete.
 
+## Operations and runtime health
+
+The API exposes separate probes for deployment platforms:
+
+- `GET /health/live` reports whether the HTTP process is alive and does not depend on MongoDB.
+- `GET /health/ready` returns HTTP 200 only while the MongoDB connection is established; otherwise it returns HTTP 503.
+- Every HTTP response includes a server-generated `X-Request-Id`. Structured request logs record the ID, method, status and duration without logging query strings, credentials or message bodies.
+- Responses include basic browser security headers and suppress Express fingerprinting.
+- `SIGTERM` and `SIGINT` trigger a bounded graceful shutdown: realtime sockets are disconnected, the HTTP listener drains, and the MongoDB connection is closed. The process exits with a failure status if shutdown exceeds its deadline.
+
+Configure liveness and readiness as separate deployment probes. Provide a termination grace period longer than the 10-second shutdown deadline. These application controls do not provision TLS, centralized logging, backups, monitoring infrastructure or a production hosting environment.
+
 ## Tests
 
-Run the checked-in backend middleware tests from the repository root:
+Run the backend unit and database-backed security integration tests from the repository root:
 
 ```bash
 npm run test:server
 ```
 
-The current test suite exercises the in-memory Socket.IO event limiter: configured event limits, window expiry, unconfigured events and counter reset. It does not currently test the HTTP API, MongoDB persistence, authentication end-to-end, Cloudinary uploads or live Socket.IO behavior.
+The integration suite starts the real API against an isolated MongoDB database and verifies authentication, conversation membership, server-derived sender identity, read-state authorization, message ownership and the health/readiness contracts. The CI workflow also builds the React client and validates the backend entry point. Cloudinary provider behavior and full browser end-to-end workflows remain outside the current automated coverage.
 
 The frontend has the standard Create React App test and build scripts:
 
