@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const http = require("http");
+const { randomUUID } = require("node:crypto");
 const { Server } = require("socket.io");
 const multer = require("multer");
 const cloudinary = require("cloudinary").v2;
@@ -27,6 +28,7 @@ try {
 }
 
 const app = express();
+app.disable("x-powered-by");
 const server = http.createServer(app);
 const allowedOrigins = (process.env.CORS_ORIGIN || "")
   .split(",")
@@ -38,7 +40,35 @@ const io = new Server(server, {
 });
 
 app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
+app.use((req, res, next) => {
+  const requestId = randomUUID();
+  const startedAt = process.hrtime.bigint();
+  res.setHeader("X-Request-Id", requestId);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    console.log(JSON.stringify({
+      level: "info", event: "http_request", requestId,
+      method: req.method, statusCode: res.statusCode,
+      durationMs: Math.round(durationMs * 100) / 100,
+    }));
+  });
+  next();
+});
 app.use(express.json({ limit: "16kb" }));
+app.get("/health/live", (_req, res) => {
+  res.status(200).json({ status: "ok", service: "chat-collaboration-api" });
+});
+app.get("/health/ready", (_req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({
+    status: connected ? "ready" : "not_ready",
+    service: "chat-collaboration-api",
+    dependencies: { mongodb: connected ? "connected" : "disconnected" },
+  });
+});
 app.use("/api/auth", authRoutes);
 app.use("/api/conversations", authenticate, conversationRoutes);
 
@@ -252,8 +282,36 @@ if (!MONGO_URL) {
   process.exit(1);
 }
 
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(JSON.stringify({ level: "info", event: "shutdown_started", signal }));
+  const forceExit = setTimeout(() => {
+    console.error(JSON.stringify({ level: "error", event: "shutdown_timeout" }));
+    process.exit(1);
+  }, 10000);
+  forceExit.unref();
+  io.disconnectSockets(true);
+  server.close(async (error) => {
+    try {
+      await mongoose.disconnect();
+      if (error) throw error;
+      clearTimeout(forceExit);
+      console.log(JSON.stringify({ level: "info", event: "shutdown_complete" }));
+      process.exit(0);
+    } catch (shutdownError) {
+      console.error(JSON.stringify({ level: "error", event: "shutdown_failed", message: shutdownError.message }));
+      process.exit(1);
+    }
+  });
+}
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
 mongoose.connect(MONGO_URL)
-  .then(() => server.listen(PORT, () => console.log(`Chat server listening on port ${PORT}`)))
+  .then(() => server.listen(PORT, () => {
+    console.log(JSON.stringify({ level: "info", event: "api_listening", port: PORT }));
+  }))
   .catch((error) => {
     console.error("Database connection failed:", error.message);
     process.exit(1);
