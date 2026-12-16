@@ -42,7 +42,7 @@ async function request(pathname, { token, method = "GET", body } = {}) {
   const text = await response.text();
   let data;
   try { data = text ? JSON.parse(text) : null; } catch (_error) { data = text; }
-  return { status: response.status, data };
+  return { status: response.status, data, headers: response.headers };
 }
 
 async function register(username) {
@@ -123,6 +123,18 @@ test("HTTP and Socket.IO enforce authentication, membership and sender ownership
 
   try {
     await waitForServer();
+
+    const liveness = await request("/health/live");
+    assert.equal(liveness.status, 200);
+    assert.equal(liveness.data.status, "ok");
+    assert.match(liveness.headers.get("x-request-id") || "", /^[0-9a-f-]{36}$/i);
+    assert.equal(liveness.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(liveness.headers.get("x-frame-options"), "DENY");
+    assert.equal(liveness.headers.get("x-powered-by"), null);
+
+    const readiness = await request("/health/ready");
+    assert.equal(readiness.status, 200);
+    assert.deepEqual(readiness.data.dependencies, { mongodb: "connected" });
 
     const unauthenticatedHistory = await request("/api/conversations");
     assert.equal(unauthenticatedHistory.status, 401);
